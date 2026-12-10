@@ -1,0 +1,26 @@
+# Environment secrets (keep local only)
+.env
+backend/.env
+frontend/.env
+*.env.local
+
+# SQLite database & WAL files
+*.db
+*.db-shm
+*.db-wal
+backend/data/
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Node dependencies & build artifacts
+node_modules/
+frontend/dist/
+
+# OS & editor files
+.DS_Store
+Thumbs.db

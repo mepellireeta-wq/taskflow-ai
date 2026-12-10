@@ -1,0 +1,47 @@
+# TaskFlow AI — Development Checklist
+
+- [x] **Phase 1: Project setup and manual graph engine (Graph Construction & Validation)**
+  - [x] Inspect workspace and define modular architecture
+  - [x] Create backend directory structure, `requirements.txt`, `.env.example`, `pytest.ini`, `README.md`, `CHECKLIST.md`
+  - [x] Implement directed adjacency list graph (`TaskGraph`), separate duration map, and strict ID/dependency validation
+  - [x] Write and pass unit tests for graph construction and validation
+- [x] **Phase 2: Implement and test BFS, DFS cycle detection, topological sorting, and critical path**
+  - [x] BFS dependency levels & reachable descendants
+  - [x] 3-state DFS cycle detection with detailed cycle path reporting
+  - [x] Kahn's Algorithm topological sorting
+  - [x] Critical Path Method (ES, EF, LS, LF, Slack, Critical Path reconstruction, minimum parallel project time)
+  - [x] Comprehensive pytest suite for all graph algorithms
+- [x] **Phase 3: Implement the scheduling algorithm**
+  - [x] Ready-task identification and dynamic prerequisite completion updates
+  - [x] Heap-based priority queue (priority, deadline, critical-path membership, duration)
+  - [x] Sequential non-overlapping daily scheduler respecting working hours and returning scheduled + unscheduled tasks
+  - [x] Scheduler unit tests
+- [x] **Phase 4: Set up FastAPI and SQLite**
+  - [x] Database engine, session management, and SQLAlchemy models (`Task`, `Dependency`, `DailyPlan`, `Reward`, `UserPreference`)
+  - [x] Configuration (`config.py`) and FastAPI app entrypoint (`main.py`) with health check and SQLite FK enforcement
+- [x] **Phase 5: Create task management APIs**
+  - [x] Pydantic schemas and CRUD endpoints (`/api/tasks`, `/api/tasks/{id}/complete`, `/api/dependencies`, `/api/graph`, `/api/schedule/*`, `/api/settings`)
+  - [x] API integration tests (`test_tasks.py`)
+- [x] **Phase 6: Build React frontend and dashboard**
+  - [x] Vite + React + Tailwind CSS setup (dark navy/charcoal theme with purple/blue accents)
+  - [x] Persistent sidebar & pages: Dashboard, My Tasks, Smart Scheduler, Settings
+  - [x] Accessible native `<dialog>` task & confirmation modals + Vitest component tests
+- [x] **Phase 7: Implement interactive graph visualization**
+  - [x] React Flow Dependency Graph page (`GraphPage.jsx` & `TaskGraphNode.jsx`)
+  - [x] Critical path in red, completed tasks in green, ready-to-start badges, durations, ES/EF/LS/LF/Slack inspector, interactive edge creation, and cycle error display
+- [x] **Phase 8: Integrate Gemini AI**
+  - [x] `google-genai` backend service + strict Pydantic JSON validation (`ai_service.py`, `schemas/ai.py`)
+  - [x] `/api/ai/status`, `/api/ai/parse-tasks`, and `/api/ai/prioritize`
+  - [x] AI Assistant UI (`AIAssistantPage.jsx`) with confirmation workflow before saving tasks and overload recommendations
+- [x] **Phase 9: Implement star rewards and analytics**
+  - [x] Star reward service (single-award guarantee, daily streaks, achievement badges, completion history)
+  - [x] `/api/rewards` and `/api/analytics`
+  - [x] Rewards & Analytics pages (`RewardsPage.jsx`, `AnalyticsPage.jsx` with Recharts visualizations)
+- [x] **Phase 10: Testing, bug fixing, and deployment readiness**
+  - [x] Full backend (`pytest`) and frontend (`vitest` + `vite build`) verification
+  - [x] Updated `README.md` with complete architecture, setup, `.env`, and API documentation
+- [x] **Bonus Extensions: Multi-user Auth, Pomodoro Focus Timer & Docker Deployment**
+  - [x] PBKDF2-HMAC-SHA256 password hashing, HS256 JWT bearer auth (`/api/auth/register`, `/api/auth/login`, `/api/auth/me`), and strict per-user SQLite isolation
+  - [x] Sign In / Create Account UI + Sign Out flow
+  - [x] Integrated Pomodoro Focus Timer (Focus / Short Break / Long Break / Match Task Duration + live tab countdown)
+  - [x] Production `backend/Dockerfile`, `frontend/Dockerfile` + `nginx.conf`, and `docker-compose.yml`
