@@ -12,6 +12,8 @@ from app.api.deps import get_current_user
 from app.db.database import get_db
 from app.models import Dependency, Task, User
 from app.schemas.task import (
+    BridgeImportRequest,
+    BridgeImportResponse,
     DependencyCreate,
     GraphEdgeResponse,
     GraphNodeResponse,
@@ -156,6 +158,95 @@ def create_task(
     ready_set = set(get_ready_tasks(refreshed_graph))
     cpm, _ = compute_safe_cpm(refreshed_graph)
     return _serialize_task(created, ready_set, cpm)
+
+
+@router.post("/api/tasks/import-plan", response_model=BridgeImportResponse, status_code=status.HTTP_201_CREATED)
+def import_bridge_plan(
+    payload: BridgeImportRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> BridgeImportResponse:
+    """Validate and atomically import tasks + title-based dependencies from ChatGPT Bridge JSON."""
+    graph, existing_tasks = load_task_graph(db, current_user.id)
+    title_to_id: dict[str, str] = {
+        t.title.strip().lower(): t.id for t in existing_tasks
+    }
+
+    created_records: list[tuple[Task, list[str]]] = []
+    for item in payload.tasks:
+        new_task = Task(
+            user_id=current_user.id,
+            title=item.title,
+            description=item.description.strip(),
+            estimated_duration=item.estimated_duration,
+            priority=item.priority,
+            status="Pending",
+        )
+        db.add(new_task)
+        db.flush()
+
+        graph.add_task(
+            task_id=new_task.id,
+            duration=new_task.estimated_duration,
+            title=new_task.title,
+            priority=new_task.priority,
+            deadline=None,
+            completed=False,
+        )
+        title_to_id[item.title.strip().lower()] = new_task.id
+        created_records.append((new_task, item.depends_on))
+
+    warnings: list[str] = []
+    added_edges: set[tuple[str, str]] = set()
+    for new_task, dep_titles in created_records:
+        for raw_dep in dep_titles:
+            dep_key = raw_dep.strip().lower()
+            if not dep_key:
+                continue
+            prereq_id = title_to_id.get(dep_key)
+            if prereq_id is None:
+                warnings.append(
+                    f"Skipped unknown prerequisite '{raw_dep}' for '{new_task.title}'."
+                )
+                continue
+            if prereq_id == new_task.id:
+                warnings.append(
+                    f"Ignored self-dependency on '{new_task.title}'."
+                )
+                continue
+            edge = (prereq_id, new_task.id)
+            if edge in added_edges:
+                continue
+            added_edges.add(edge)
+            try:
+                graph.add_dependency(prereq_id, new_task.id)
+            except (InvalidDependencyError, DuplicateDependencyError) as exc:
+                db.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)
+                ) from exc
+            db.add(Dependency(prerequisite_id=prereq_id, dependent_id=new_task.id))
+
+    cycle = graph.detect_cycle()
+    if cycle is not None:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(CycleDetectedError(cycle)),
+        )
+
+    db.commit()
+
+    created_ids = {t.id for t, _ in created_records}
+    refreshed_graph, all_tasks = load_task_graph(db, current_user.id)
+    ready_set = set(get_ready_tasks(refreshed_graph))
+    cpm, _ = compute_safe_cpm(refreshed_graph)
+    imported = [
+        _serialize_task(task, ready_set, cpm)
+        for task in all_tasks
+        if task.id in created_ids
+    ]
+    return BridgeImportResponse(imported_tasks=imported, warnings=warnings)
 
 
 @router.get("/api/tasks/{task_id}", response_model=TaskResponse)

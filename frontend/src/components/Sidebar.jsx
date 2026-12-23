@@ -17,6 +17,7 @@ import {
 export const NAV_ITEMS = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   { id: "tasks", label: "My Tasks", icon: CheckSquare },
+  { id: "ai", label: "AI Planner", icon: Sparkles },
   { id: "scheduler", label: "Smart Scheduler", icon: CalendarClock },
   { id: "graph", label: "Dependency Graph", icon: GitBranch },
   { id: "rewards", label: "Rewards", icon: Award },

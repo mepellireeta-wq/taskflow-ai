@@ -236,3 +236,43 @@ def test_end_to_end_reschedule_and_dependency_removal_flow(client):
     )
     assert del_edge.status_code == 204
     assert client.get(f"/api/tasks/{t2['id']}").json()["prerequisite_ids"] == []
+
+
+def test_import_bridge_plan_resolves_titles_and_rejects_cycles(client):
+    res = client.post(
+        "/api/tasks/import-plan",
+        json={
+            "tasks": [
+                {"title": "DSA Trees", "estimated_duration": 60, "priority": "High", "depends_on": []},
+                {
+                    "title": "Graph Algorithms",
+                    "estimated_duration": 90,
+                    "priority": "Medium",
+                    "depends_on": ["dsa trees", "Missing Task"],
+                },
+            ]
+        },
+    )
+    assert res.status_code == 201
+    body = res.json()
+    assert len(body["imported_tasks"]) == 2
+    assert len(body["warnings"]) == 1
+    by_title = {t["title"]: t for t in body["imported_tasks"]}
+    assert by_title["Graph Algorithms"]["prerequisite_ids"] == [by_title["DSA Trees"]["id"]]
+    assert by_title["Graph Algorithms"]["is_ready"] is False
+
+    # Cycle inside imported batch must roll back cleanly
+    cycle_res = client.post(
+        "/api/tasks/import-plan",
+        json={
+            "tasks": [
+                {"title": "Cycle A", "estimated_duration": 30, "depends_on": ["Cycle B"]},
+                {"title": "Cycle B", "estimated_duration": 30, "depends_on": ["Cycle A"]},
+            ]
+        },
+    )
+    assert cycle_res.status_code == 400
+    assert "Circular dependency detected" in cycle_res.json()["detail"]
+    all_titles = {t["title"] for t in client.get("/api/tasks").json()}
+    assert "Cycle A" not in all_titles
+    assert "Cycle B" not in all_titles

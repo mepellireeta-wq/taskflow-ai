@@ -159,3 +159,28 @@ def test_register_queues_welcome_email_when_smtp_configured(auth_client):
     assert with_smtp_res.status_code == 201
     assert with_smtp_res.json()["welcome_email_queued"] is True
     assert sent_to == [("hello@edu.org", "Hello User")]
+
+
+def test_send_welcome_email_uses_brevo_https_api(monkeypatch):
+    from types import SimpleNamespace
+    from app.services.email_service import brevo_is_configured, send_welcome_email
+
+    monkeypatch.setenv("BREVO_API_KEY", "xkeysib-test-123")
+    monkeypatch.setenv("BREVO_SENDER_EMAIL", "owner@gmail.com")
+    get_settings.cache_clear()
+
+    assert brevo_is_configured() is True
+    captured = {}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        captured["url"] = url
+        captured["headers"] = headers
+        captured["json"] = json
+        return SimpleNamespace(status_code=201, text='{"messageId":"1"}')
+
+    monkeypatch.setattr("app.services.email_service.httpx.post", fake_post)
+    assert send_welcome_email("student@gmail.com", "Student One") is True
+    assert captured["url"] == "https://api.brevo.com/v3/smtp/email"
+    assert captured["headers"]["api-key"] == "xkeysib-test-123"
+    assert captured["json"]["sender"]["email"] == "owner@gmail.com"
+    assert captured["json"]["to"] == [{"email": "student@gmail.com", "name": "Student One"}]

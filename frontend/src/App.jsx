@@ -12,6 +12,7 @@ import ConfirmDialog from "./components/ConfirmDialog";
 import Sidebar from "./components/Sidebar";
 import TaskModal from "./components/TaskModal";
 import AnalyticsPage from "./pages/AnalyticsPage";
+import AIPlannerPage from "./pages/AIPlannerPage";
 import AuthPage from "./pages/AuthPage";
 import DashboardPage from "./pages/DashboardPage";
 import GraphPage from "./pages/GraphPage";
@@ -310,6 +311,20 @@ export default function App() {
     }
   };
 
+  const handleImportBridgePlan = async (payload, availableHours, workdayStartHour) => {
+    const imported = await api.importBridgePlan(payload);
+    await api.generateSchedule({
+      available_hours: availableHours,
+      workday_start_hour: workdayStartHour,
+    });
+    await refreshAll();
+    showToast(
+      `Imported ${imported.imported_tasks.length} task(s) and updated today's schedule!`
+    );
+    setActivePage("scheduler");
+    return imported;
+  };
+
   const handleSaveSettings = async (payload) => {
     try {
       const updated = await api.updateSettings(payload);
@@ -447,6 +462,16 @@ export default function App() {
                   }}
                   onRequestDelete={(task) => setDeleteTarget(task)}
                   onToggleTask={handleToggleTask}
+                />
+              )}
+
+              {activePage === "ai" && (
+                <AIPlannerPage
+                  settings={settings}
+                  existingTasks={tasks}
+                  onImportPlan={handleImportBridgePlan}
+                  onNavigate={setActivePage}
+                  onNotify={(msg) => showToast(msg)}
                 />
               )}
 

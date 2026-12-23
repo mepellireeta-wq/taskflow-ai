@@ -156,6 +156,8 @@ export const api = {
   getTasks: () => request("/tasks"),
   createTask: (payload) =>
     request("/tasks", { method: "POST", body: JSON.stringify(payload) }),
+  importBridgePlan: (payload) =>
+    request("/tasks/import-plan", { method: "POST", body: JSON.stringify(payload) }),
   updateTask: (taskId, payload) =>
     request(`/tasks/${taskId}`, { method: "PUT", body: JSON.stringify(payload) }),
   deleteTask: (taskId) =>

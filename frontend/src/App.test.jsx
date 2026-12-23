@@ -222,6 +222,15 @@ describe("TaskFlow Workspace & Owner Stats", () => {
           const isAdmin = localStorage.getItem("mock_is_admin") === "1";
           return new Response(JSON.stringify(makeBootstrap(isAdmin)), { status: 200 });
         }
+        if (url.endsWith("/api/tasks/import-plan")) {
+          return new Response(
+            JSON.stringify({ imported_tasks: mockTasks, warnings: [] }),
+            { status: 201 }
+          );
+        }
+        if (url.endsWith("/api/schedule/generate")) {
+          return new Response(JSON.stringify(mockSchedule), { status: 200 });
+        }
         return new Response(JSON.stringify({}), { status: 200 });
       })
     );
@@ -409,5 +418,44 @@ describe("TaskFlow Workspace & Owner Stats", () => {
       expect(screen.getByLabelText("Keep me signed in on this device")).toBeInTheDocument();
     });
     expect(localStorage.getItem("taskflow_auth_token")).toBeNull();
+  });
+
+  it("parses ChatGPT Bridge JSON, previews tasks, and imports into Smart Scheduler", async () => {
+    localStorage.setItem("taskflow_auth_token", "test-jwt-token");
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Hi, Alex!/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /AI Planner/i }));
+    expect(screen.getByText("ChatGPT Bridge Planner")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Paste ChatGPT JSON response"), {
+      target: {
+        value:
+          'Sure! Here is your plan:\n```json\n{"available_hours":4,"advice":"Start with DSA.","tasks":[{"title":"DSA Trees","estimated_duration":60,"priority":"High","depends_on":[]},{"title":"Graph Practice","estimated_duration":45,"priority":"Medium","depends_on":["DSA Trees"]}]}\n```',
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Parse ChatGPT Reply/i }));
+
+    expect(screen.getByDisplayValue("DSA Trees")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Graph Practice")).toBeInTheDocument();
+    expect(screen.getByText(/AI Suggestion:/i)).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Add 2 Task\(s\) & Generate Schedule/i })
+    );
+
+    await waitFor(() => {
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        expect.stringMatching(/\/api\/tasks\/import-plan$/),
+        expect.objectContaining({ method: "POST" })
+      );
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        expect.stringMatching(/\/api\/schedule\/generate$/),
+        expect.objectContaining({ method: "POST" })
+      );
+    });
   });
 });

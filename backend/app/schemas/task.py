@@ -138,3 +138,34 @@ class GraphResponse(BaseModel):
     critical_path: list[str] = Field(default_factory=list)
     ready_task_ids: list[str] = Field(default_factory=list)
     minimum_completion_time: int = 0
+
+
+class BridgeTaskInput(BaseModel):
+    """Single task parsed from external ChatGPT / AI Bridge JSON."""
+
+    title: str = Field(..., min_length=1, max_length=200)
+    description: str = Field(default="", max_length=2000)
+    estimated_duration: int = Field(default=30, gt=0, le=1440)
+    priority: PriorityType = Field(default="Medium")
+    depends_on: list[str] = Field(default_factory=list)
+
+    @field_validator("title")
+    @classmethod
+    def strip_bridge_title(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Task title cannot be blank.")
+        return cleaned
+
+
+class BridgeImportRequest(BaseModel):
+    """Batch task import payload validated before persisting to the DAG."""
+
+    tasks: list[BridgeTaskInput] = Field(..., min_length=1, max_length=30)
+
+
+class BridgeImportResponse(BaseModel):
+    """Imported tasks enriched with DAG metrics and non-fatal resolution warnings."""
+
+    imported_tasks: list[TaskResponse]
+    warnings: list[str] = Field(default_factory=list)

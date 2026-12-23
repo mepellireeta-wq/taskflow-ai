@@ -31,6 +31,8 @@ class Settings:
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = "noreply@taskflow.local"
+    brevo_api_key: str = ""
+    brevo_sender_email: str = ""
     cors_origins: list[str] = field(
         default_factory=lambda: [
             "http://localhost:5173",
@@ -68,6 +70,8 @@ def _build_settings() -> Settings:
         smtp_user=os.getenv("SMTP_USER", ""),
         smtp_password=os.getenv("SMTP_PASSWORD", ""),
         smtp_from=os.getenv("SMTP_FROM", "noreply@taskflow.local"),
+        brevo_api_key=os.getenv("BREVO_API_KEY", "").strip(),
+        brevo_sender_email=os.getenv("BREVO_SENDER_EMAIL", "").strip(),
         cors_origins=cors_origins,
     )
 

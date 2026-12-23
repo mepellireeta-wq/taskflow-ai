@@ -347,6 +347,17 @@ export default function DashboardPage({
             <div className="mt-4 space-y-2">
               <button
                 type="button"
+                onClick={() => onNavigate("ai")}
+                className="flex w-full items-center justify-between rounded-2xl bg-violet-50 p-3 text-left text-xs font-semibold text-violet-900 transition hover:bg-violet-100"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <Sparkles className="h-3.5 w-3.5 text-violet-600" />
+                  Plan with ChatGPT Bridge
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-violet-500" />
+              </button>
+              <button
+                type="button"
                 onClick={() => onNavigate("scheduler")}
                 className="flex w-full items-center justify-between rounded-2xl bg-slate-50 p-3 text-left text-xs font-medium text-slate-700 transition hover:bg-violet-50 hover:text-violet-900"
               >
