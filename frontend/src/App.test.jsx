@@ -248,9 +248,33 @@ describe("TaskFlow Workspace & Owner Stats", () => {
     });
 
     expect(screen.getByText("Project Activity")).toBeInTheDocument();
+    expect(screen.getByText("Today's Tasks Checklist")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText('Mark "Study Graph Algorithms" as completed')
+    ).toBeInTheDocument();
     expect(screen.getByText("Critical Chain")).toBeInTheDocument();
     expect(screen.getByText("Pomodoro Focus Timer")).toBeInTheDocument();
     expect(screen.getByText("25:00")).toBeInTheDocument();
+  });
+
+  it("checks off a task via its daily checkbox and triggers Pomodoro musical alarm bell", async () => {
+    localStorage.setItem("taskflow_auth_token", "test-jwt-token");
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Hi, Alex!/i)).toBeInTheDocument();
+    });
+
+    const checkbox = screen.getByLabelText('Mark "Study Graph Algorithms" as completed');
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
+
+    await waitFor(() => {
+      expect(globalThis.fetch).toHaveBeenCalledWith(
+        expect.stringMatching(/\/api\/tasks\/t1\/complete$/),
+        expect.objectContaining({ method: "POST" })
+      );
+    });
   });
 
   it("hides owner database counts from regular users and shows them only to owner", async () => {
@@ -304,7 +328,7 @@ describe("TaskFlow Workspace & Owner Stats", () => {
     expect(screen.queryByLabelText(/Deadline/i)).not.toBeInTheDocument();
   });
 
-  it("reminds user to take a 5-minute break after focus session finishes", () => {
+  it("reminds user to take a 5-minute break and rings stoppable bell after focus finishes", () => {
     vi.useFakeTimers();
     const onNotify = vi.fn();
 
@@ -317,6 +341,7 @@ describe("TaskFlow Workspace & Owner Stats", () => {
       />
     );
 
+    expect(screen.getByRole("button", { name: /Test Bell/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     act(() => {
       vi.advanceTimersByTime(2100);
@@ -325,6 +350,7 @@ describe("TaskFlow Workspace & Owner Stats", () => {
     expect(
       screen.getByText(/25-minute deep focus complete! Time to take a 5-minute break\./i)
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Stop Bell/i })).toBeInTheDocument();
     expect(onNotify).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: /Start 5-Min Break/i }));

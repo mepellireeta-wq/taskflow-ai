@@ -62,7 +62,11 @@ def register(
     db.commit()
     db.refresh(user)
 
-    token = create_access_token(user_id=user.id, email=user.email)
+    token = create_access_token(
+        user_id=user.id,
+        email=user.email,
+        expires_minutes=None if payload.remember_me else 1440,
+    )
     return TokenResponse(
         access_token=token,
         user=_serialize_user(user),
@@ -79,7 +83,11 @@ def login(payload: UserLoginRequest, db: Session = Depends(get_db)) -> TokenResp
             detail="Invalid email or password.",
         )
 
-    token = create_access_token(user_id=user.id, email=user.email)
+    token = create_access_token(
+        user_id=user.id,
+        email=user.email,
+        expires_minutes=None if payload.remember_me else 1440,
+    )
     return TokenResponse(
         access_token=token,
         user=_serialize_user(user),

@@ -25,15 +25,28 @@ def _configure_sqlite_foreign_keys(dbapi_connection, _connection_record) -> None
     cursor.close()
 
 
+def normalize_database_url(database_url: str) -> str:
+    """Normalize PostgreSQL URLs to use psycopg v3 when no driver is specified."""
+    if database_url.startswith("postgres://"):
+        return "postgresql+psycopg://" + database_url[len("postgres://") :]
+    if database_url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + database_url[len("postgresql://") :]
+    return database_url
+
+
 def create_db_engine(database_url: str | None = None) -> Engine:
-    """Create a configured SQLAlchemy Engine."""
-    url = database_url or get_settings().database_url
-    connect_args = (
-        {"check_same_thread": False, "timeout": 15} if url.startswith("sqlite") else {}
-    )
-    db_engine = create_engine(url, connect_args=connect_args)
-    if url.startswith("sqlite"):
+    """Create a configured SQLAlchemy Engine for SQLite or PostgreSQL."""
+    raw_url = database_url or get_settings().database_url
+    url = normalize_database_url(raw_url)
+    is_sqlite = url.startswith("sqlite")
+    if is_sqlite:
+        db_engine = create_engine(
+            url,
+            connect_args={"check_same_thread": False, "timeout": 15},
+        )
         event.listen(db_engine, "connect", _configure_sqlite_foreign_keys)
+    else:
+        db_engine = create_engine(url, pool_pre_ping=True)
     return db_engine
 
 
@@ -42,14 +55,15 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
 def init_db(target_engine: Engine | None = None) -> None:
-    """Create all database tables and upgrade legacy columns if needed."""
+    """Create all database tables and upgrade legacy SQLite columns if needed."""
     import app.models  # noqa: F401
 
     eng = target_engine or engine
     inspector = inspect(eng)
+    is_sqlite = eng.dialect.name == "sqlite"
 
     # Archive legacy single-user tables if upgrading an existing pre-auth SQLite DB
-    if inspector.has_table("tasks"):
+    if is_sqlite and inspector.has_table("tasks"):
         task_cols = {col["name"] for col in inspector.get_columns("tasks")}
         if "user_id" not in task_cols:
             with eng.begin() as conn:
@@ -66,8 +80,8 @@ def init_db(target_engine: Engine | None = None) -> None:
                         conn.execute(text(f"ALTER TABLE {tbl} RENAME TO legacy_{tbl}"))
                 conn.execute(text("PRAGMA foreign_keys=ON"))
 
-    # Add verification columns if upgrading an existing `users` table
-    if inspector.has_table("users"):
+    # Add verification columns if upgrading an existing SQLite `users` table
+    if is_sqlite and inspector.has_table("users"):
         user_cols = {col["name"] for col in inspector.get_columns("users")}
         with eng.begin() as conn:
             if "is_verified" not in user_cols:

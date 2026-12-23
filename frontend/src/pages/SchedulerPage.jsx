@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CalendarClock,
-  CheckCircle2,
   Clock,
   Flame,
   Layers,
@@ -10,7 +9,12 @@ import {
   RefreshCw,
 } from "lucide-react";
 import PomodoroTimer from "../components/PomodoroTimer";
-import { formatMinutes, formatTime, priorityBadgeClass } from "../utils/format";
+import {
+  formatMinutes,
+  formatTime,
+  priorityBadgeClass,
+  starsForPriority,
+} from "../utils/format";
 
 export default function SchedulerPage({
   settings,
@@ -19,7 +23,7 @@ export default function SchedulerPage({
   focusTaskId,
   onSelectFocusTask,
   onGenerateSchedule,
-  onCompleteTask,
+  onToggleTask,
   onNotify,
   busy,
 }) {
@@ -175,59 +179,78 @@ export default function SchedulerPage({
             </div>
           ) : (
             <ol className="mt-4 space-y-3">
-              {schedule.scheduled_tasks.map((slot, index) => (
-                <li
-                  key={slot.task_id}
-                  className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-4 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="flex items-start gap-3.5">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">
-                      {index + 1}
-                    </span>
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-bold text-slate-900">{slot.title}</span>
-                        <span
-                          className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${priorityBadgeClass(
-                            slot.priority
-                          )}`}
-                        >
-                          {slot.priority}
-                        </span>
-                        {slot.is_critical && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#ffd859] px-2 py-0.5 text-[11px] font-bold text-slate-900">
-                            <Flame className="h-3 w-3 text-rose-600" />
-                            Critical
+              {schedule.scheduled_tasks.map((slot, index) => {
+                const taskObj = tasks.find((t) => t.id === slot.task_id) || {
+                  id: slot.task_id,
+                  title: slot.title,
+                  status: "Pending",
+                };
+                const isDone = taskObj.status === "Completed";
+                return (
+                  <li
+                    key={slot.task_id}
+                    className={`flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
+                      isDone
+                        ? "border-emerald-200 bg-emerald-50/45"
+                        : "border-slate-100 bg-slate-50/70"
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={isDone}
+                        onChange={() => onToggleTask(taskObj)}
+                        aria-label={`Mark "${slot.title}" as completed`}
+                        className="mt-1 h-5 w-5 shrink-0 cursor-pointer rounded-md border-slate-300 accent-emerald-600"
+                      />
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">
+                        {index + 1}
+                      </span>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`text-sm font-bold ${
+                              isDone ? "text-slate-400 line-through" : "text-slate-900"
+                            }`}
+                          >
+                            {slot.title}
                           </span>
-                        )}
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${priorityBadgeClass(
+                              slot.priority
+                            )}`}
+                          >
+                            {slot.priority} +{starsForPriority(slot.priority)}★
+                          </span>
+                          {!isDone && slot.is_critical && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#ffd859] px-2 py-0.5 text-[11px] font-bold text-slate-900">
+                              <Flame className="h-3 w-3 text-rose-600" />
+                              Critical
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-xs font-medium text-slate-500">
+                          {formatTime(slot.start_at)} – {formatTime(slot.end_at)} (
+                          {formatMinutes(slot.duration)}) · Slack: {formatMinutes(slot.slack)}
+                        </p>
                       </div>
-                      <p className="mt-1 text-xs font-medium text-slate-500">
-                        {formatTime(slot.start_at)} – {formatTime(slot.end_at)} (
-                        {formatMinutes(slot.duration)}) · Slack: {formatMinutes(slot.slack)}
-                      </p>
                     </div>
-                  </div>
 
-                  <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
-                    <button
-                      type="button"
-                      onClick={() => onSelectFocusTask && onSelectFocusTask(slot.task_id)}
-                      className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-100"
-                    >
-                      <Play className="h-3.5 w-3.5" />
-                      Focus
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onCompleteTask(slot.task_id)}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Mark Done
-                    </button>
-                  </div>
-                </li>
-              ))}
+                    {!isDone && (
+                      <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+                        <button
+                          type="button"
+                          onClick={() => onSelectFocusTask && onSelectFocusTask(slot.task_id)}
+                          className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-3 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-100"
+                        >
+                          <Play className="h-3.5 w-3.5" />
+                          Focus
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
             </ol>
           )}
         </section>
@@ -237,7 +260,7 @@ export default function SchedulerPage({
             tasks={tasks}
             selectedTaskId={focusTaskId}
             onSelectTask={onSelectFocusTask}
-            onCompleteTask={onCompleteTask}
+            onToggleTask={onToggleTask}
             onNotify={onNotify}
           />
 

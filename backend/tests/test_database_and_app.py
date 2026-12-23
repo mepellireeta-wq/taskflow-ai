@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
 from app.core.security import hash_password
-from app.db.database import Base, create_db_engine, get_db, init_db
+from app.db.database import Base, create_db_engine, get_db, init_db, normalize_database_url
 from app.main import create_app
 from app.models import DailyPlan, Dependency, Reward, Task, User
 
@@ -96,10 +96,10 @@ def test_dependency_constraints_and_cascade_delete(test_db_session):
         session.commit()
     session.rollback()
 
-    session.add(Reward(user_id="u1", task_id="t1", stars_earned=20, priority_at_completion="High"))
+    session.add(Reward(user_id="u1", task_id="t1", stars_earned=5, priority_at_completion="High"))
     session.commit()
 
-    session.add(Reward(user_id="u1", task_id="t1", stars_earned=20, priority_at_completion="High"))
+    session.add(Reward(user_id="u1", task_id="t1", stars_earned=5, priority_at_completion="High"))
     with pytest.raises(IntegrityError):
         session.commit()
     session.rollback()
@@ -140,3 +140,15 @@ def test_daily_plan_persistence(test_db_session):
     )
     assert fetched.available_hours == 5.0
     assert fetched.critical_path_json == '["t1", "t2"]'
+
+
+def test_normalize_database_url():
+    assert (
+        normalize_database_url("postgres://user:pass@host:5432/db")
+        == "postgresql+psycopg://user:pass@host:5432/db"
+    )
+    assert (
+        normalize_database_url("postgresql://user:pass@host:5432/db")
+        == "postgresql+psycopg://user:pass@host:5432/db"
+    )
+    assert normalize_database_url("sqlite:///./taskflow.db") == "sqlite:///./taskflow.db"

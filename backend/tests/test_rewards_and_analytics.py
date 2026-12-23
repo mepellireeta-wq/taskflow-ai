@@ -93,8 +93,8 @@ def test_rewards_and_analytics_endpoints(rewards_client):
     rewards_client.post(f"/api/tasks/{t_high['id']}/complete")
 
     rewards = rewards_client.get("/api/rewards").json()
-    assert rewards["total_stars"] == 45  # 20 + 15 + 10
-    assert rewards["stars_by_priority"] == {"High": 20, "Medium": 15, "Low": 10}
+    assert rewards["total_stars"] == 9  # 5 + 3 + 1
+    assert rewards["stars_by_priority"] == {"High": 5, "Medium": 3, "Low": 1}
     assert rewards["current_streak"] == 1
     assert rewards["weekly_completed_tasks"] == 3
     assert rewards["daily_completion_percentage"] == 75.0
@@ -113,4 +113,4 @@ def test_rewards_and_analytics_endpoints(rewards_client):
     assert analytics["total_time_spent_minutes"] == 110
     assert analytics["total_planned_minutes"] == 150
     assert analytics["weekly_series"][-1]["completed_tasks"] == 3
-    assert analytics["weekly_series"][-1]["stars_earned"] == 45
+    assert analytics["weekly_series"][-1]["stars_earned"] == 9

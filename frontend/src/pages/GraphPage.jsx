@@ -17,13 +17,13 @@ import {
   Trash2,
 } from "lucide-react";
 import TaskGraphNode from "../components/TaskGraphNode";
-import { formatMinutes } from "../utils/format";
+import { formatMinutes, starsForPriority } from "../utils/format";
 
 const nodeTypes = { taskNode: TaskGraphNode };
 
 export default function GraphPage({
   graph,
-  onCompleteTask,
+  onToggleTask,
   onConnectDependency,
   onRemoveDependency,
   onOpenNewTask,
@@ -283,16 +283,27 @@ export default function GraphPage({
                   </div>
                 )}
 
-                {selectedNode.status !== "Completed" && (
-                  <button
-                    type="button"
-                    onClick={() => onCompleteTask(selectedNode.id)}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-emerald-500 px-3 py-2 font-semibold text-white hover:bg-emerald-600"
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    Complete Task
-                  </button>
-                )}
+                <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100/70">
+                  <span className="inline-flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={selectedNode.status === "Completed"}
+                      onChange={() =>
+                        onToggleTask({
+                          id: selectedNode.id,
+                          title: selectedNode.title,
+                          status: selectedNode.status,
+                        })
+                      }
+                      aria-label={`Mark "${selectedNode.title}" as completed`}
+                      className="h-4 w-4 cursor-pointer rounded accent-emerald-600"
+                    />
+                    {selectedNode.status === "Completed" ? "Checked off" : "Mark completed"}
+                  </span>
+                  <span className="font-bold text-amber-600">
+                    +{starsForPriority(selectedNode.priority)} ★
+                  </span>
+                </label>
               </div>
             )}
           </aside>

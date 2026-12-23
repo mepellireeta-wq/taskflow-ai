@@ -1,6 +1,5 @@
 import {
   CalendarClock,
-  CheckCircle2,
   ChevronRight,
   Flame,
   GitBranch,
@@ -11,10 +10,10 @@ import {
 } from "lucide-react";
 import PomodoroTimer from "../components/PomodoroTimer";
 import {
-  formatDeadline,
   formatMinutes,
   formatTime,
   priorityBadgeClass,
+  starsForPriority,
 } from "../utils/format";
 
 export default function DashboardPage({
@@ -26,7 +25,7 @@ export default function DashboardPage({
   focusTaskId,
   onSelectFocusTask,
   onOpenNewTask,
-  onCompleteTask,
+  onToggleTask,
   onGenerateSchedule,
   onNavigate,
   onNotify,
@@ -41,8 +40,11 @@ export default function DashboardPage({
 
   const readyTasks = tasks.filter((t) => t.is_ready);
   const scheduledSlots = schedule?.scheduled_tasks || [];
-  const featuredTasks =
-    readyTasks.length > 0 ? readyTasks.slice(0, 2) : pendingTasks.slice(0, 2);
+  const checklistTasks = [
+    ...pendingTasks.filter((t) => t.is_ready),
+    ...pendingTasks.filter((t) => !t.is_ready),
+    ...completedTasks,
+  ];
 
   const titleById = Object.fromEntries(tasks.map((t) => [t.id, t.title]));
   const criticalTitles = (graph?.critical_path || []).map(
@@ -63,7 +65,7 @@ export default function DashboardPage({
             </h2>
             <p className="text-xs font-medium text-slate-500">
               {tasks.length === 0
-                ? "Add tasks to compute your Critical Path & schedule"
+                ? "Add tasks to build today's checklist & Critical Path"
                 : `${readyTasks.length} task${readyTasks.length === 1 ? "" : "s"} ready · Min parallel time ${formatMinutes(
                     graph?.minimum_completion_time || 0
                   )}`}
@@ -117,7 +119,7 @@ export default function DashboardPage({
               {progressPct}%
             </p>
             <p className="mt-1 text-sm font-medium text-slate-600">
-              Today&apos;s productivity ({completedTasks.length}/{tasks.length} tasks done)
+              Today&apos;s productivity ({completedTasks.length}/{tasks.length} checked off)
             </p>
           </div>
 
@@ -158,129 +160,131 @@ export default function DashboardPage({
             tasks={tasks}
             selectedTaskId={focusTaskId}
             onSelectTask={onSelectFocusTask}
-            onCompleteTask={onCompleteTask}
+            onToggleTask={onToggleTask}
             onNotify={onNotify}
           />
         </div>
 
-        {/* CENTER COLUMN */}
+        {/* CENTER COLUMN — TODAY'S CHECKBOX LIST */}
         <div className="space-y-5 lg:col-span-5">
-          {featuredTasks.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-slate-300 bg-white/80 p-10 text-center shadow-xs">
-              <Sparkles className="mx-auto h-9 w-9 text-violet-500" />
-              <h3 className="mt-3 text-base font-bold text-slate-900">
-                {tasks.length === 0 ? "Your workspace is ready!" : "All tasks completed!"}
-              </h3>
-              <p className="mt-1 text-xs text-slate-500">
-                Add tasks and prerequisite dependencies to build your Critical Path schedule.
-              </p>
+          <section className="rounded-3xl border border-white bg-white p-5 shadow-md shadow-slate-900/5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Today&apos;s Tasks Checklist</h3>
+                <p className="text-xs text-slate-500">
+                  Tick a box when finished to earn stars (High 5★ · Medium 3★ · Low 1★)
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={onOpenNewTask}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
               >
-                <Plus className="h-3.5 w-3.5" />
-                Create First Task
+                <Plus className="h-3.5 w-3.5 text-amber-300" />
+                Add Task
               </button>
             </div>
-          ) : (
-            featuredTasks.map((task) => {
-              const slot = scheduledSlots.find((s) => s.task_id === task.id);
-              return (
-                <article
-                  key={task.id}
-                  className="rounded-3xl border border-white bg-white p-5 shadow-md shadow-slate-900/5 transition hover:shadow-lg"
+
+            {checklistTasks.length === 0 ? (
+              <div className="py-8 text-center">
+                <Sparkles className="mx-auto h-9 w-9 text-violet-500" />
+                <h4 className="mt-3 text-sm font-bold text-slate-900">No tasks for today yet</h4>
+                <p className="mt-1 text-xs text-slate-500">
+                  Add your daily tasks to check them off and earn stars.
+                </p>
+                <button
+                  type="button"
+                  onClick={onOpenNewTask}
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
                 >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-lg font-bold text-slate-900">{task.title}</h3>
-                      {task.description && (
-                        <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">
-                          {task.description}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {task.is_ready && (
-                        <span className="rounded-full bg-emerald-500 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                          Ready
-                        </span>
-                      )}
-                      {task.priority === "High" && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-rose-500 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                          <Flame className="h-3 w-3" />
-                          High Priority
-                        </span>
-                      )}
-                      {task.is_critical && (
-                        <span className="rounded-full bg-[#ffd859] px-2.5 py-0.5 text-[11px] font-bold text-slate-900">
-                          Critical
-                        </span>
-                      )}
-                      {task.priority !== "High" && (
-                        <span
-                          className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${priorityBadgeClass(
-                            task.priority
-                          )}`}
+                  <Plus className="h-3.5 w-3.5" />
+                  Create First Task
+                </button>
+              </div>
+            ) : (
+              <ul className="mt-4 space-y-2.5">
+                {checklistTasks.map((task) => {
+                  const isDone = task.status === "Completed";
+                  const slot = scheduledSlots.find((s) => s.task_id === task.id);
+                  const starValue = starsForPriority(task.priority);
+
+                  return (
+                    <li
+                      key={task.id}
+                      className={`flex items-start justify-between gap-3 rounded-2xl border p-3.5 transition ${
+                        isDone
+                          ? "border-emerald-200 bg-emerald-50/50"
+                          : task.is_critical
+                          ? "border-rose-200/80 bg-rose-50/20"
+                          : "border-slate-100 bg-slate-50/70 hover:bg-slate-50"
+                      }`}
+                    >
+                      <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
+                        <input
+                          type="checkbox"
+                          checked={isDone}
+                          onChange={() => onToggleTask(task)}
+                          aria-label={`Mark "${task.title}" as completed`}
+                          className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer rounded-md border-slate-300 accent-emerald-600"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`text-sm font-bold ${
+                                isDone ? "text-slate-400 line-through" : "text-slate-900"
+                              }`}
+                            >
+                              {task.title}
+                            </span>
+                            <span
+                              className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${priorityBadgeClass(
+                                task.priority
+                              )}`}
+                            >
+                              {task.priority} +{starValue}★
+                            </span>
+                            {!isDone && task.is_ready && (
+                              <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-semibold text-white">
+                                Ready
+                              </span>
+                            )}
+                            {!isDone && task.is_critical && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full bg-[#ffd859] px-2 py-0.5 text-[10px] font-bold text-slate-900">
+                                <Flame className="h-2.5 w-2.5 text-rose-600" />
+                                Critical
+                              </span>
+                            )}
+                          </div>
+
+                          <p className="mt-1 text-[11px] font-medium text-slate-500">
+                            {formatMinutes(task.estimated_duration)}
+                            {slot
+                              ? ` · ${formatTime(slot.start_at)} – ${formatTime(slot.end_at)}`
+                              : ""}
+                            {isDone && task.stars_earned > 0
+                              ? ` · ★ +${task.stars_earned} earned`
+                              : ""}
+                          </p>
+                        </div>
+                      </label>
+
+                      {!isDone && (
+                        <button
+                          type="button"
+                          onClick={() => onSelectFocusTask && onSelectFocusTask(task.id)}
+                          title="Focus in Pomodoro"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
                         >
-                          {task.priority}
-                        </span>
+                          <Play className="h-3 w-3 text-violet-600" />
+                          Focus
+                        </button>
                       )}
-                    </div>
-                  </div>
-
-                  <div className="mt-4 grid grid-cols-3 gap-3 border-t border-slate-100 pt-3.5 text-xs">
-                    <div>
-                      <p className="text-slate-400">When</p>
-                      <p className="mt-0.5 font-semibold text-slate-800">
-                        {slot
-                          ? `${formatTime(slot.start_at)} – ${formatTime(slot.end_at)}`
-                          : "Unscheduled"}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-slate-400">Duration</p>
-                      <p className="mt-0.5 font-semibold text-slate-800">
-                        {formatMinutes(task.estimated_duration)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-slate-400">Deadline</p>
-                      <p className="mt-0.5 truncate font-semibold text-slate-800">
-                        {formatDeadline(task.deadline)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <span className="text-xs font-medium text-slate-500">
-                      Slack: {formatMinutes(task.slack || 0)}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (onSelectFocusTask) onSelectFocusTask(task.id);
-                        }}
-                        className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-100"
-                      >
-                        <Play className="h-3 w-3" />
-                        Focus
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onCompleteTask(task.id)}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-                      >
-                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                        Complete Task
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              );
-            })
-          )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
 
           {/* Today's Sequential Plan Mini-Timeline */}
           <section className="rounded-3xl border border-white bg-white/90 p-5 shadow-sm">
@@ -305,7 +309,7 @@ export default function DashboardPage({
                     key={slot.task_id}
                     className="flex items-center justify-between rounded-2xl bg-slate-50 px-3.5 py-2.5 text-xs"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-violet-100 font-bold text-violet-700">
                         {idx + 1}
                       </span>
@@ -363,7 +367,7 @@ export default function DashboardPage({
                 onClick={() => onNavigate("tasks")}
                 className="flex w-full items-center justify-between rounded-2xl bg-slate-50 p-3 text-left text-xs font-medium text-slate-700 transition hover:bg-amber-50 hover:text-amber-900"
               >
-                <span>Manage all {tasks.length} task(s) & dependencies</span>
+                <span>Manage all {tasks.length} task(s) &amp; dependencies</span>
                 <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
               </button>
             </div>

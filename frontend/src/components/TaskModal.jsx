@@ -15,7 +15,6 @@ export default function TaskModal({
   const [description, setDescription] = useState("");
   const [duration, setDuration] = useState("45");
   const [priority, setPriority] = useState("Medium");
-  const [status, setStatus] = useState("Pending");
   const [prereqIds, setPrereqIds] = useState([]);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -27,14 +26,12 @@ export default function TaskModal({
         setDescription(editingTask.description || "");
         setDuration(String(editingTask.estimated_duration || 45));
         setPriority(editingTask.priority || "Medium");
-        setStatus(editingTask.status || "Pending");
         setPrereqIds(editingTask.prerequisite_ids || []);
       } else {
         setTitle("");
         setDescription("");
         setDuration("45");
         setPriority("Medium");
-        setStatus("Pending");
         setPrereqIds([]);
       }
       setError("");
@@ -85,9 +82,6 @@ export default function TaskModal({
         priority,
         prerequisite_ids: prereqIds,
       };
-      if (editingTask) {
-        payload.status = status;
-      }
       await onSave(payload, editingTask?.id || null);
       onClose();
     } catch (err) {
@@ -199,31 +193,12 @@ export default function TaskModal({
               onChange={(e) => setPriority(e.target.value)}
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-slate-900 focus:border-violet-500 focus:bg-white focus:outline-none"
             >
-              <option value="High">High (+20 stars)</option>
-              <option value="Medium">Medium (+15 stars)</option>
-              <option value="Low">Low (+10 stars)</option>
+              <option value="High">High (+5 stars)</option>
+              <option value="Medium">Medium (+3 stars)</option>
+              <option value="Low">Low (+1 star)</option>
             </select>
           </div>
         </div>
-
-        {editingTask && (
-          <div>
-            <label htmlFor="task-status" className="mb-1.5 block text-xs font-semibold text-slate-700">
-              Status
-            </label>
-            <select
-              id="task-status"
-              name="status"
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-slate-900 focus:border-violet-500 focus:bg-white focus:outline-none"
-            >
-              <option value="Pending">Pending</option>
-              <option value="In Progress">In Progress</option>
-              <option value="Completed">Completed</option>
-            </select>
-          </div>
-        )}
 
         <fieldset className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5">
           <legend className="px-1.5 text-[11px] font-bold tracking-wide text-slate-600 uppercase">

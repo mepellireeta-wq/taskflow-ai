@@ -19,7 +19,7 @@ export default function RewardsPage({ rewards }) {
       <div>
         <h2 className="text-2xl font-bold tracking-tight text-slate-900">Rewards & Streaks</h2>
         <p className="mt-1 text-sm text-slate-500">
-          Earn stars once per completed task (High: 20, Medium: 15, Low: 10) and unlock achievement milestones.
+          Earn stars once per checked-off task (High: 5 ★, Medium: 3 ★, Low: 1 ★) and unlock achievement milestones.
         </p>
       </div>
 

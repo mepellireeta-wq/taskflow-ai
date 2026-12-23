@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import {
-  CheckCircle2,
   Clock,
   Flame,
   Pencil,
@@ -10,10 +9,9 @@ import {
   Trash2,
 } from "lucide-react";
 import {
-  formatDeadline,
   formatMinutes,
   priorityBadgeClass,
-  statusBadgeClass,
+  starsForPriority,
 } from "../utils/format";
 
 export default function TasksPage({
@@ -21,7 +19,7 @@ export default function TasksPage({
   onOpenNewTask,
   onEditTask,
   onRequestDelete,
-  onCompleteTask,
+  onToggleTask,
 }) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -36,7 +34,8 @@ export default function TasksPage({
   const filteredTasks = useMemo(() => {
     const q = query.trim().toLowerCase();
     return tasks.filter((task) => {
-      if (statusFilter !== "All" && task.status !== statusFilter) return false;
+      if (statusFilter === "Todo" && task.status === "Completed") return false;
+      if (statusFilter === "Done" && task.status !== "Completed") return false;
       if (priorityFilter !== "All" && task.priority !== priorityFilter) return false;
       if (readyOnly && !task.is_ready) return false;
       if (
@@ -56,7 +55,7 @@ export default function TasksPage({
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-slate-900">My Tasks</h2>
           <p className="mt-1 text-sm text-slate-500">
-            Manage tasks, priorities, deadlines, and DAG prerequisite dependencies.
+            Check off tasks as you finish them to earn stars (High 5★ · Medium 3★ · Low 1★).
           </p>
         </div>
         <button
@@ -93,7 +92,7 @@ export default function TasksPage({
 
           <div>
             <label htmlFor="filter-status" className="sr-only">
-              Filter by status
+              Filter by completion
             </label>
             <select
               id="filter-status"
@@ -101,10 +100,9 @@ export default function TasksPage({
               onChange={(e) => setStatusFilter(e.target.value)}
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:border-violet-500 focus:bg-white focus:outline-none"
             >
-              <option value="All">All Statuses</option>
-              <option value="Pending">Pending</option>
-              <option value="In Progress">In Progress</option>
-              <option value="Completed">Completed</option>
+              <option value="All">All Tasks</option>
+              <option value="Todo">To Do</option>
+              <option value="Done">Checked Off</option>
             </select>
           </div>
 
@@ -119,9 +117,9 @@ export default function TasksPage({
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800 focus:border-violet-500 focus:bg-white focus:outline-none"
             >
               <option value="All">All Priorities</option>
-              <option value="High">High</option>
-              <option value="Medium">Medium</option>
-              <option value="Low">Low</option>
+              <option value="High">High (+5★)</option>
+              <option value="Medium">Medium (+3★)</option>
+              <option value="Low">Low (+1★)</option>
             </select>
           </div>
         </div>
@@ -133,11 +131,11 @@ export default function TasksPage({
             onChange={(e) => setReadyOnly(e.target.checked)}
             className="h-4 w-4 accent-violet-600"
           />
-          Show only ready-to-start tasks (all prerequisites completed)
+          Show only ready-to-start tasks (all prerequisites finished)
         </label>
       </div>
 
-      {/* Task List */}
+      {/* Task Checklist */}
       {filteredTasks.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-slate-300 bg-white/80 p-12 text-center">
           <Sparkles className="mx-auto h-9 w-9 text-violet-500" />
@@ -146,7 +144,7 @@ export default function TasksPage({
           </h3>
           <p className="mt-1 text-sm text-slate-500">
             {tasks.length === 0
-              ? "Create your first task and link prerequisite dependencies to see Critical Path analysis."
+              ? "Create your first task and tick its checkbox when you finish it."
               : "Try clearing or adjusting your search filters."}
           </p>
           {tasks.length === 0 && (
@@ -164,107 +162,95 @@ export default function TasksPage({
         <div className="space-y-3">
           {filteredTasks.map((task) => {
             const isDone = task.status === "Completed";
-            const isOverdue =
-              !isDone && task.deadline && new Date(task.deadline) < new Date();
+            const starReward = starsForPriority(task.priority);
             return (
               <article
                 key={task.id}
                 className={`rounded-3xl border p-5 shadow-xs transition ${
                   isDone
-                    ? "border-emerald-200 bg-emerald-50/40"
+                    ? "border-emerald-200 bg-emerald-50/45"
                     : task.is_critical
                     ? "border-rose-200 bg-white"
                     : "border-white bg-white"
                 }`}
               >
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3
-                        className={`text-base font-bold ${
-                          isDone ? "text-slate-400 line-through" : "text-slate-900"
-                        }`}
-                      >
-                        {task.title}
-                      </h3>
-                      <span
-                        className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${priorityBadgeClass(
-                          task.priority
-                        )}`}
-                      >
-                        {task.priority}
-                      </span>
-                      <span
-                        className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusBadgeClass(
-                          task.status
-                        )}`}
-                      >
-                        {task.status}
-                      </span>
-                      {task.is_ready && !isDone && (
-                        <span className="rounded-full bg-emerald-500 px-2.5 py-0.5 text-xs font-semibold text-white">
-                          Ready
-                        </span>
-                      )}
-                      {task.is_critical && !isDone && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#ffd859] px-2.5 py-0.5 text-xs font-bold text-slate-900">
-                          <Flame className="h-3 w-3 text-rose-600" />
-                          Critical Path
-                        </span>
-                      )}
-                      {isOverdue && (
-                        <span className="rounded-full bg-rose-500 px-2.5 py-0.5 text-xs font-semibold text-white">
-                          Overdue
-                        </span>
-                      )}
-                    </div>
+                  <div className="flex min-w-0 flex-1 items-start gap-3.5">
+                    <input
+                      type="checkbox"
+                      checked={isDone}
+                      onChange={() => onToggleTask(task)}
+                      aria-label={`Mark "${task.title}" as completed`}
+                      className="mt-1 h-5 w-5 shrink-0 cursor-pointer rounded-md border-slate-300 accent-emerald-600"
+                    />
 
-                    {task.description && (
-                      <p className="text-sm text-slate-600">{task.description}</p>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-slate-500">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="h-3.5 w-3.5 text-slate-400" />
-                        {formatMinutes(task.estimated_duration)}
-                      </span>
-                      <span>Due: {formatDeadline(task.deadline)}</span>
-                      {task.slack !== null && task.slack !== undefined && (
-                        <span>Slack: {formatMinutes(task.slack)}</span>
-                      )}
-                      {task.stars_earned > 0 && (
-                        <span className="font-bold text-amber-600">
-                          ★ +{task.stars_earned} stars earned
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3
+                          className={`text-base font-bold ${
+                            isDone ? "text-slate-400 line-through" : "text-slate-900"
+                          }`}
+                        >
+                          {task.title}
+                        </h3>
+                        <span
+                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${priorityBadgeClass(
+                            task.priority
+                          )}`}
+                        >
+                          {task.priority} (+{starReward}★)
                         </span>
-                      )}
-                    </div>
-
-                    {task.prerequisite_ids.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                        <span className="text-xs font-medium text-slate-400">Depends on:</span>
-                        {task.prerequisite_ids.map((pid) => (
-                          <span
-                            key={pid}
-                            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-semibold text-slate-700"
-                          >
-                            {taskTitleById[pid] || pid}
+                        {!isDone && task.is_ready && (
+                          <span className="rounded-full bg-emerald-500 px-2.5 py-0.5 text-xs font-semibold text-white">
+                            Ready
                           </span>
-                        ))}
+                        )}
+                        {!isDone && task.is_critical && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#ffd859] px-2.5 py-0.5 text-xs font-bold text-slate-900">
+                            <Flame className="h-3 w-3 text-rose-600" />
+                            Critical Path
+                          </span>
+                        )}
                       </div>
-                    )}
+
+                      {task.description && (
+                        <p className={`text-sm ${isDone ? "text-slate-400" : "text-slate-600"}`}>
+                          {task.description}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium text-slate-500">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5 text-slate-400" />
+                          {formatMinutes(task.estimated_duration)}
+                        </span>
+                        {task.slack !== null && task.slack !== undefined && (
+                          <span>Slack: {formatMinutes(task.slack)}</span>
+                        )}
+                        {task.stars_earned > 0 && (
+                          <span className="font-bold text-amber-600">
+                            ★ +{task.stars_earned} stars earned
+                          </span>
+                        )}
+                      </div>
+
+                      {task.prerequisite_ids.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                          <span className="text-xs font-medium text-slate-400">Depends on:</span>
+                          {task.prerequisite_ids.map((pid) => (
+                            <span
+                              key={pid}
+                              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-semibold text-slate-700"
+                            >
+                              {taskTitleById[pid] || pid}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    {!isDone && (
-                      <button
-                        type="button"
-                        onClick={() => onCompleteTask(task.id)}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-600"
-                      >
-                        <CheckCircle2 className="h-4 w-4" />
-                        Complete
-                      </button>
-                    )}
                     <button
                       type="button"
                       onClick={() => onEditTask(task)}

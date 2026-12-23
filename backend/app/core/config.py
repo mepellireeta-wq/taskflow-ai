@@ -24,7 +24,7 @@ class Settings:
     environment: str = "development"
     database_url: str = "sqlite:///./taskflow.db"
     jwt_secret_key: str = "taskflow-dev-secret-change-in-production"
-    jwt_expire_minutes: int = 1440
+    jwt_expire_minutes: int = 43200
     admin_email: str = ""
     smtp_host: str = ""
     smtp_port: int = 587
@@ -61,7 +61,7 @@ def _build_settings() -> Settings:
         jwt_secret_key=os.getenv(
             "JWT_SECRET_KEY", "taskflow-dev-secret-change-in-production"
         ),
-        jwt_expire_minutes=int(os.getenv("JWT_EXPIRE_MINUTES", "1440")),
+        jwt_expire_minutes=int(os.getenv("JWT_EXPIRE_MINUTES", "43200")),
         admin_email=os.getenv("ADMIN_EMAIL", "").strip().lower(),
         smtp_host=os.getenv("SMTP_HOST", ""),
         smtp_port=int(os.getenv("SMTP_PORT", "587")),

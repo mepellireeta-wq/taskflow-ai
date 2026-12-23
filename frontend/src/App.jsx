@@ -4,6 +4,7 @@ import {
   api,
   getStoredToken,
   isTokenExpired,
+  setLastEmail,
   setStoredToken,
   setUnauthorizedHandler,
 } from "./api/client";
@@ -163,8 +164,10 @@ export default function App() {
         : await api.login({
             email: credentials.email,
             password: credentials.password,
+            remember_me: credentials.remember_me ?? true,
           });
     setStoredToken(res.access_token);
+    setLastEmail(res.user.email);
     setUser(res.user);
     setLoading(true);
     try {
@@ -193,21 +196,33 @@ export default function App() {
     await refreshAll();
   };
 
-  const handleCompleteTask = async (taskId) => {
+  const handleToggleTask = async (taskOrId) => {
+    const task =
+      typeof taskOrId === "string"
+        ? tasks.find((t) => t.id === taskOrId)
+        : taskOrId;
+    if (!task) return;
+
     try {
-      const res = await api.completeTask(taskId);
-      await refreshAll();
-      if (res.already_rewarded) {
-        showToast("Task marked completed (stars were already awarded previously).");
+      if (task.status === "Completed") {
+        await api.updateTask(task.id, { status: "Pending" });
+        await refreshAll();
+        showToast(`"${task.title}" moved back to to-do.`);
       } else {
-        const unlockedMsg =
-          res.newly_unlocked_task_ids.length > 0
-            ? ` Unlocked ${res.newly_unlocked_task_ids.length} dependent task(s)!`
-            : "";
-        showToast(`Completed! +${res.stars_awarded} stars earned.${unlockedMsg}`);
+        const res = await api.completeTask(task.id);
+        await refreshAll();
+        if (res.already_rewarded) {
+          showToast(`Checked off "${task.title}"!`);
+        } else {
+          const unlockedMsg =
+            res.newly_unlocked_task_ids.length > 0
+              ? ` Unlocked ${res.newly_unlocked_task_ids.length} dependent task(s)!`
+              : "";
+          showToast(`Checked off "${task.title}"! +${res.stars_awarded} ★ earned.${unlockedMsg}`);
+        }
       }
     } catch (err) {
-      showToast(err.message || "Failed to complete task.", "error");
+      showToast(err.message || "Could not update task.", "error");
     }
   };
 
@@ -291,7 +306,7 @@ export default function App() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 text-slate-600">
         <Loader2 className="h-7 w-7 animate-spin text-violet-600" />
-        <p className="text-sm font-medium">Checking session...</p>
+        <p className="text-sm font-medium">Restoring your session...</p>
       </div>
     );
   }
@@ -379,7 +394,7 @@ export default function App() {
                     setEditingTask(null);
                     setTaskModalOpen(true);
                   }}
-                  onCompleteTask={handleCompleteTask}
+                  onToggleTask={handleToggleTask}
                   onGenerateSchedule={handleGenerateSchedule}
                   onNavigate={setActivePage}
                   onNotify={(msg) => showToast(msg)}
@@ -399,7 +414,7 @@ export default function App() {
                     setTaskModalOpen(true);
                   }}
                   onRequestDelete={(task) => setDeleteTarget(task)}
-                  onCompleteTask={handleCompleteTask}
+                  onToggleTask={handleToggleTask}
                 />
               )}
 
@@ -411,7 +426,7 @@ export default function App() {
                   focusTaskId={focusTaskId}
                   onSelectFocusTask={setFocusTaskId}
                   onGenerateSchedule={handleGenerateSchedule}
-                  onCompleteTask={handleCompleteTask}
+                  onToggleTask={handleToggleTask}
                   onNotify={(msg) => showToast(msg)}
                   busy={busySchedule}
                 />
@@ -420,7 +435,7 @@ export default function App() {
               {activePage === "graph" && (
                 <GraphPage
                   graph={graph}
-                  onCompleteTask={handleCompleteTask}
+                  onToggleTask={handleToggleTask}
                   onConnectDependency={handleConnectDependency}
                   onRemoveDependency={handleRemoveDependency}
                   onOpenNewTask={() => {

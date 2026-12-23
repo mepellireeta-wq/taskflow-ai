@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { Eye, EyeOff, Loader2, Sparkles } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, Loader2, Sparkles } from "lucide-react";
+import { getLastEmail } from "../api/client";
 
 export default function AuthPage({ onAuthSuccess }) {
   const [mode, setMode] = useState("login"); // "login" | "register"
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => getLastEmail());
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
@@ -21,6 +23,7 @@ export default function AuthPage({ onAuthSuccess }) {
         email: email.trim(),
         display_name: displayName.trim(),
         password,
+        remember_me: rememberMe,
       });
     } catch (err) {
       setError(err.message || "Authentication failed.");
@@ -31,7 +34,7 @@ export default function AuthPage({ onAuthSuccess }) {
 
   return (
     <div className="flex min-h-screen items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md rounded-[28px] border border-white/90 bg-white/85 p-8 shadow-2xl shadow-slate-900/10 backdrop-blur-xl">
+      <div className="w-full max-w-md rounded-[28px] border border-white/90 bg-white/90 p-8 shadow-2xl shadow-slate-900/10 backdrop-blur-xl">
         <div className="flex items-center gap-3">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 via-indigo-500 to-amber-400 shadow-lg shadow-violet-500/25">
             <Sparkles className="h-6 w-6 text-white" />
@@ -39,7 +42,7 @@ export default function AuthPage({ onAuthSuccess }) {
           <div>
             <h1 className="text-xl font-bold tracking-tight text-slate-900">TaskFlow</h1>
             <p className="text-xs font-medium text-slate-500">
-              Colorful Critical Path Productivity Suite
+              Daily Checklist &amp; Critical Path Scheduler
             </p>
           </div>
         </div>
@@ -76,7 +79,14 @@ export default function AuthPage({ onAuthSuccess }) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-slate-500">
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+          {mode === "login"
+            ? "Sign in once — your session stays saved on this device until you sign out."
+            : "Create your account once. Next time, just use Sign In whenever needed."}
+        </p>
+
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           {error && (
             <div
               role="alert"
@@ -151,15 +161,61 @@ export default function AuthPage({ onAuthSuccess }) {
             </div>
           </div>
 
+          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-600">
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              className="h-4 w-4 rounded accent-violet-600"
+            />
+            Keep me signed in on this device
+          </label>
+
           <button
             type="submit"
             disabled={submitting}
             className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-slate-900/15 hover:bg-slate-800 disabled:opacity-50"
           >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            {mode === "register" ? "Create Account" : "Sign In to Workspace"}
+            {submitting
+              ? "Connecting..."
+              : mode === "register"
+              ? "Create Account"
+              : "Sign In"}
           </button>
         </form>
+
+        <div className="mt-5 border-t border-slate-100 pt-4 text-center text-xs text-slate-500">
+          {mode === "login" ? (
+            <>
+              New user?{" "}
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("register");
+                  setError("");
+                }}
+                className="font-semibold text-violet-700 hover:underline"
+              >
+                Create a free account
+              </button>
+            </>
+          ) : (
+            <>
+              Already have an account?{" "}
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("login");
+                  setError("");
+                }}
+                className="font-semibold text-violet-700 hover:underline"
+              >
+                Sign in here
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

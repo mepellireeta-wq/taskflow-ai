@@ -39,6 +39,19 @@ export function priorityBadgeClass(priority) {
   }
 }
 
+export function starsForPriority(priority) {
+  switch (priority) {
+    case "High":
+      return 5;
+    case "Medium":
+      return 3;
+    case "Low":
+      return 1;
+    default:
+      return 1;
+  }
+}
+
 export function statusBadgeClass(status) {
   switch (status) {
     case "Completed":

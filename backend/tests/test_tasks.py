@@ -131,11 +131,11 @@ def test_complete_task_awards_stars_once_and_unlocks_dependents(client):
         },
     ).json()
 
-    # Complete A -> earns 20 stars (High) and unlocks B
+    # Complete A -> earns 5 stars (High) and unlocks B
     comp_1 = client.post(f"/api/tasks/{a['id']}/complete")
     assert comp_1.status_code == 200
     body_1 = comp_1.json()
-    assert body_1["stars_awarded"] == 20
+    assert body_1["stars_awarded"] == 5
     assert body_1["already_rewarded"] is False
     assert body_1["newly_unlocked_task_ids"] == [b["id"]]
     assert body_1["task"]["status"] == "Completed"
@@ -220,9 +220,9 @@ def test_end_to_end_reschedule_and_dependency_removal_flow(client):
     assert [s["task_id"] for s in sched_1["scheduled_tasks"]] == [t1["id"]]
     assert [u["task_id"] for u in sched_1["unscheduled_tasks"]] == [t2["id"]]
 
-    # Complete Outline -> earns 20 stars and unlocks Draft
+    # Complete Outline -> earns 5 stars and unlocks Draft
     comp = client.post(f"/api/tasks/{t1['id']}/complete").json()
-    assert comp["stars_awarded"] == 20
+    assert comp["stars_awarded"] == 5
     assert comp["newly_unlocked_task_ids"] == [t2["id"]]
 
     # Reschedule unfinished tasks with 2 hours -> Draft now fits!

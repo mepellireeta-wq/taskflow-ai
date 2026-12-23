@@ -5,12 +5,33 @@ const API_BASE = envApiBase
     : `${envApiBase}/api`
   : "/api";
 const TOKEN_STORAGE_KEY = "taskflow_auth_token";
-const DEFAULT_TIMEOUT_MS = 8000;
+const LAST_EMAIL_STORAGE_KEY = "taskflow_last_email";
+const DEFAULT_TIMEOUT_MS = 65000;
 
 let unauthorizedHandler = null;
 
 export function setUnauthorizedHandler(handler) {
   unauthorizedHandler = handler;
+}
+
+export function getLastEmail() {
+  try {
+    return localStorage.getItem(LAST_EMAIL_STORAGE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setLastEmail(email) {
+  try {
+    if (email) {
+      localStorage.setItem(LAST_EMAIL_STORAGE_KEY, email);
+    } else {
+      localStorage.removeItem(LAST_EMAIL_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export function getStoredToken() {
@@ -75,13 +96,13 @@ async function request(path, options = {}) {
   } catch (err) {
     if (err && err.name === "AbortError") {
       throw new Error(
-        "Request timed out. Make sure the FastAPI backend is running on port 8001."
+        "The server took too long to respond. If it is waking up from sleep, please wait a few seconds and try again."
       );
     }
     const rawMsg = err?.message || "";
     throw new Error(
       rawMsg === "Failed to fetch" || !rawMsg
-        ? "Cannot reach the backend server on port 8001. Run start_taskflow.ps1 or restart Uvicorn."
+        ? "Cannot connect to the TaskFlow backend right now. Please check your internet connection or try again in a moment."
         : rawMsg
     );
   } finally {

@@ -11,15 +11,15 @@ from app.models import Reward, Task
 from app.services.graph_sync import compute_safe_cpm, load_task_graph
 
 STAR_REWARDS: dict[str, int] = {
-    "High": 20,
-    "Medium": 15,
-    "Low": 10,
+    "High": 5,
+    "Medium": 3,
+    "Low": 1,
 }
 
 
 def stars_for_priority(priority: str) -> int:
     """Return the star reward value for a given priority level."""
-    return STAR_REWARDS.get(priority, 10)
+    return STAR_REWARDS.get(priority, 1)
 
 
 def award_stars_for_task(db: Session, task: Task) -> tuple[int, bool]:
@@ -162,8 +162,8 @@ def get_rewards_summary(
         {
             "id": "star_collector",
             "name": "Star Collector",
-            "description": "Accumulate 100 or more stars.",
-            "earned": total_stars >= 100,
+            "description": "Accumulate 25 or more stars.",
+            "earned": total_stars >= 25,
         },
         {
             "id": "critical_finisher",
