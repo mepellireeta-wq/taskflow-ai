@@ -24,6 +24,7 @@ export default function SchedulerPage({
   onSelectFocusTask,
   onGenerateSchedule,
   onToggleTask,
+  onAutoCompleteTask,
   onNotify,
   busy,
 }) {
@@ -261,6 +262,7 @@ export default function SchedulerPage({
             selectedTaskId={focusTaskId}
             onSelectTask={onSelectFocusTask}
             onToggleTask={onToggleTask}
+            onAutoCompleteTask={onAutoCompleteTask}
             onNotify={onNotify}
           />
 

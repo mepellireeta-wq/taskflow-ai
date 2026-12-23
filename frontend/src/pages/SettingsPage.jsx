@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, RefreshCw, Save, Shield, Smartphone, Users } from "lucide-react";
+import { Download, LogOut, RefreshCw, Save, Shield, Smartphone, Users } from "lucide-react";
 
 export default function SettingsPage({
   user,
@@ -9,6 +9,7 @@ export default function SettingsPage({
   onInstallApp,
   onSaveSettings,
   onRefreshAdminSummary,
+  onLogout,
 }) {
   const [displayName, setDisplayName] = useState(settings.display_name || "Student");
   const [defaultHours, setDefaultHours] = useState(
@@ -200,6 +201,31 @@ export default function SettingsPage({
           )}
         </div>
       </section>
+
+      {/* Account & Sign Out Card */}
+      {user && (
+        <section className="rounded-3xl border border-white bg-white p-6 shadow-xs">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Account &amp; Session</h3>
+              <p className="mt-1 text-xs text-slate-500">
+                Signed in as <strong>{user.display_name}</strong>
+                {user.email ? ` (${user.email})` : ""}. You stay signed in until you sign out.
+              </p>
+            </div>
+            {onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Sign Out
+              </button>
+            )}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

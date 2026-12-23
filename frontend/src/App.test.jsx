@@ -328,9 +328,10 @@ describe("TaskFlow Workspace & Owner Stats", () => {
     expect(screen.queryByLabelText(/Deadline/i)).not.toBeInTheDocument();
   });
 
-  it("reminds user to take a 5-minute break and rings stoppable bell after focus finishes", () => {
+  it("reminds user to take a 5-minute break, rings bell, and auto-completes task on finish", () => {
     vi.useFakeTimers();
     const onNotify = vi.fn();
+    const onAutoCompleteTask = vi.fn();
 
     render(
       <PomodoroTimer
@@ -338,24 +339,75 @@ describe("TaskFlow Workspace & Owner Stats", () => {
         selectedTaskId="t1"
         initialFocusSeconds={2}
         onNotify={onNotify}
+        onAutoCompleteTask={onAutoCompleteTask}
       />
     );
 
     expect(screen.getByRole("button", { name: /Test Bell/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     act(() => {
-      vi.advanceTimersByTime(2100);
+      vi.advanceTimersByTime(2200);
     });
 
     expect(
       screen.getByText(/25-minute deep focus complete! Time to take a 5-minute break\./i)
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Stop Bell/i })).toBeInTheDocument();
+    expect(onAutoCompleteTask).toHaveBeenCalledWith("t1");
     expect(onNotify).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: /Start 5-Min Break/i }));
     expect(screen.getByText("05:00")).toBeInTheDocument();
 
     vi.useRealTimers();
+  });
+
+  it("resumes Pomodoro alarm and auto-completes task if 25m finished while app was closed", () => {
+    const onAutoCompleteTask = vi.fn();
+    localStorage.setItem(
+      "taskflow_pomodoro_state",
+      JSON.stringify({
+        mode: "focus",
+        taskId: "t1",
+        totalSeconds: 1500,
+        secondsLeft: 30,
+        endAtMs: Date.now() - 5000,
+        running: true,
+        sessionsCompleted: 0,
+        autoCompleteOnFinish: true,
+      })
+    );
+
+    render(
+      <PomodoroTimer
+        tasks={mockTasks}
+        selectedTaskId="t1"
+        onAutoCompleteTask={onAutoCompleteTask}
+      />
+    );
+
+    expect(
+      screen.getByText(/25-minute deep focus complete! Time to take a 5-minute break\./i)
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Stop Bell/i })).toBeInTheDocument();
+    expect(onAutoCompleteTask).toHaveBeenCalledWith("t1");
+  });
+
+  it("allows user to sign out cleanly from Settings", async () => {
+    localStorage.setItem("taskflow_auth_token", "test-jwt-token");
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Hi, Alex!/i)).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Settings/i }));
+    const signOutBtns = screen.getAllByRole("button", { name: /Sign Out/i });
+    fireEvent.click(signOutBtns[signOutBtns.length - 1]);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Keep me signed in on this device")).toBeInTheDocument();
+    });
+    expect(localStorage.getItem("taskflow_auth_token")).toBeNull();
   });
 });

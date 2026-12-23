@@ -64,6 +64,11 @@ export default function App() {
 
   const handleLogout = useCallback(() => {
     setStoredToken("");
+    try {
+      localStorage.removeItem("taskflow_pomodoro_state");
+    } catch {
+      // Ignore storage errors
+    }
     setUser(null);
     setTasks([]);
     setGraph(null);
@@ -175,7 +180,9 @@ export default function App() {
       setLoadError("");
       showToast(
         mode === "register"
-          ? `Account created! Welcome, ${res.user.display_name}!`
+          ? res.welcome_email_queued
+            ? `Account created! Confirmation email sent to ${res.user.email}.`
+            : `Account created! Welcome, ${res.user.display_name} — you are signed in.`
           : `Welcome back, ${res.user.display_name}!`
       );
     } catch (err) {
@@ -195,6 +202,30 @@ export default function App() {
     }
     await refreshAll();
   };
+
+  const handleAutoCompleteTask = useCallback(
+    async (taskId) => {
+      if (!taskId) return;
+      const existing = tasks.find((t) => t.id === taskId);
+      if (existing && existing.status === "Completed") return;
+      try {
+        const res = await api.completeTask(taskId);
+        await refreshAll();
+        if (!res.already_rewarded) {
+          const unlockedMsg =
+            res.newly_unlocked_task_ids.length > 0
+              ? ` Unlocked ${res.newly_unlocked_task_ids.length} dependent task(s)!`
+              : "";
+          showToast(
+            `Focus session finished! "${res.task.title}" checked off (+${res.stars_awarded} ★).${unlockedMsg}`
+          );
+        }
+      } catch (err) {
+        showToast(err.message || "Could not complete focused task.", "error");
+      }
+    },
+    [tasks, refreshAll, showToast]
+  );
 
   const handleToggleTask = async (taskOrId) => {
     const task =
@@ -395,6 +426,7 @@ export default function App() {
                     setTaskModalOpen(true);
                   }}
                   onToggleTask={handleToggleTask}
+                  onAutoCompleteTask={handleAutoCompleteTask}
                   onGenerateSchedule={handleGenerateSchedule}
                   onNavigate={setActivePage}
                   onNotify={(msg) => showToast(msg)}
@@ -427,6 +459,7 @@ export default function App() {
                   onSelectFocusTask={setFocusTaskId}
                   onGenerateSchedule={handleGenerateSchedule}
                   onToggleTask={handleToggleTask}
+                  onAutoCompleteTask={handleAutoCompleteTask}
                   onNotify={(msg) => showToast(msg)}
                   busy={busySchedule}
                 />
@@ -458,6 +491,7 @@ export default function App() {
                   onInstallApp={handleInstallApp}
                   onSaveSettings={handleSaveSettings}
                   onRefreshAdminSummary={handleRefreshAdminSummary}
+                  onLogout={handleLogout}
                 />
               )}
             </>

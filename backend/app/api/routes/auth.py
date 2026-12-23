@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, is_admin_user
@@ -15,6 +15,7 @@ from app.schemas.auth import (
     UserRegisterRequest,
     UserResponse,
 )
+from app.services.email_service import send_welcome_email, smtp_is_configured
 
 router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
@@ -32,9 +33,10 @@ def _serialize_user(user: User) -> UserResponse:
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 def register(
     payload: UserRegisterRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ) -> TokenResponse:
-    """Create a user account, initialize preferences, and return a JWT immediately."""
+    """Create a user account, queue welcome email if SMTP is configured, and return a JWT."""
     existing = db.query(User).filter(User.email == payload.email).first()
     if existing is not None:
         raise HTTPException(
@@ -62,6 +64,10 @@ def register(
     db.commit()
     db.refresh(user)
 
+    email_queued = smtp_is_configured()
+    if email_queued:
+        background_tasks.add_task(send_welcome_email, user.email, user.display_name)
+
     token = create_access_token(
         user_id=user.id,
         email=user.email,
@@ -69,6 +75,7 @@ def register(
     )
     return TokenResponse(
         access_token=token,
+        welcome_email_queued=email_queued,
         user=_serialize_user(user),
     )
 

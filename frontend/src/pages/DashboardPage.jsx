@@ -26,6 +26,7 @@ export default function DashboardPage({
   onSelectFocusTask,
   onOpenNewTask,
   onToggleTask,
+  onAutoCompleteTask,
   onGenerateSchedule,
   onNavigate,
   onNotify,
@@ -161,6 +162,7 @@ export default function DashboardPage({
             selectedTaskId={focusTaskId}
             onSelectTask={onSelectFocusTask}
             onToggleTask={onToggleTask}
+            onAutoCompleteTask={onAutoCompleteTask}
             onNotify={onNotify}
           />
         </div>

@@ -125,3 +125,37 @@ def test_multi_user_data_isolation_and_owner_only_user_counts(auth_client):
     ).json()
     assert client.get("/api/tasks", headers=bob_headers).json() == []
     assert client.get(f"/api/tasks/{owner_task['id']}", headers=bob_headers).status_code == 404
+
+
+def test_register_queues_welcome_email_when_smtp_configured(auth_client):
+    client, monkeypatch = auth_client
+    sent_to = []
+
+    monkeypatch.setenv("SMTP_HOST", "")
+    monkeypatch.setenv("SMTP_USER", "")
+    monkeypatch.setenv("SMTP_PASSWORD", "")
+    get_settings.cache_clear()
+
+    no_smtp_res = client.post(
+        "/api/auth/register",
+        json={"email": "nosmtp@edu.org", "display_name": "NoSmtp", "password": "secret123"},
+    )
+    assert no_smtp_res.status_code == 201
+    assert no_smtp_res.json()["welcome_email_queued"] is False
+
+    monkeypatch.setenv("SMTP_HOST", "smtp.gmail.com")
+    monkeypatch.setenv("SMTP_USER", "bot@gmail.com")
+    monkeypatch.setenv("SMTP_PASSWORD", "app-pass")
+    get_settings.cache_clear()
+    monkeypatch.setattr(
+        "app.api.routes.auth.send_welcome_email",
+        lambda recipient_email, display_name: sent_to.append((recipient_email, display_name)) or True,
+    )
+
+    with_smtp_res = client.post(
+        "/api/auth/register",
+        json={"email": "hello@edu.org", "display_name": "Hello User", "password": "secret123"},
+    )
+    assert with_smtp_res.status_code == 201
+    assert with_smtp_res.json()["welcome_email_queued"] is True
+    assert sent_to == [("hello@edu.org", "Hello User")]

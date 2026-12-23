@@ -62,6 +62,7 @@ class TokenResponse(BaseModel):
 
     access_token: str
     token_type: str = "bearer"
+    welcome_email_queued: bool = False
     user: UserResponse
 
 

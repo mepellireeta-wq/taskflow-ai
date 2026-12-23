@@ -17,6 +17,8 @@ export const POMODORO_MODES = {
   long_break: { label: "Long Break", minutes: 15 },
 };
 
+const STORAGE_KEY = "taskflow_pomodoro_state";
+
 // Musical bell melody frequencies in Hz (C5 - E5 - G5 - C6 - G5 - C6)
 const BELL_MELODY_NOTES = [
   { freq: 523.25, delay: 0.0, duration: 0.45 },
@@ -31,6 +33,39 @@ function formatCountdown(totalSeconds) {
   const mins = Math.floor(totalSeconds / 60);
   const secs = totalSeconds % 60;
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function loadSavedState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function persistState(state) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function postSwPomodoroMessage(payload) {
+  try {
+    if (
+      typeof navigator !== "undefined" &&
+      "serviceWorker" in navigator &&
+      navigator.serviceWorker.controller
+    ) {
+      navigator.serviceWorker.controller.postMessage(payload);
+    }
+  } catch {
+    // Ignore Service Worker messaging errors
+  }
 }
 
 function getOrResumeAudioContext(ctxRef) {
@@ -62,7 +97,6 @@ export function playMusicalBellAlarm(ctxRef) {
       const start = now + delay;
       const stop = start + duration;
 
-      // Fundamental warm bell tone
       const fundamental = ctx.createOscillator();
       const fundGain = ctx.createGain();
       fundamental.type = "sine";
@@ -75,7 +109,6 @@ export function playMusicalBellAlarm(ctxRef) {
       fundamental.start(start);
       fundamental.stop(stop);
 
-      // Bright bell shimmer harmonic (2x octave)
       const harmonic = ctx.createOscillator();
       const harmGain = ctx.createGain();
       harmonic.type = "triangle";
@@ -95,11 +128,27 @@ export function playMusicalBellAlarm(ctxRef) {
 
 function sendBrowserNotification(title, body) {
   try {
-    if (
-      typeof Notification !== "undefined" &&
-      Notification.permission === "granted"
-    ) {
-      new Notification(title, { body });
+    if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      if (
+        typeof navigator !== "undefined" &&
+        "serviceWorker" in navigator &&
+        navigator.serviceWorker.ready
+      ) {
+        navigator.serviceWorker.ready
+          .then((reg) =>
+            reg.showNotification(title, {
+              body,
+              icon: "/icons/icon-192.png",
+              tag: "taskflow-pomodoro",
+              renotify: true,
+              requireInteraction: true,
+              vibrate: [250, 120, 250, 120, 350],
+            })
+          )
+          .catch(() => new Notification(title, { body }));
+      } else {
+        new Notification(title, { body });
+      }
     }
   } catch {
     // Ignore browser notification errors
@@ -111,6 +160,7 @@ export default function PomodoroTimer({
   selectedTaskId,
   onSelectTask,
   onToggleTask,
+  onAutoCompleteTask,
   onNotify,
   initialFocusSeconds,
 }) {
@@ -119,17 +169,158 @@ export default function PomodoroTimer({
     activeTasks.find((t) => t.id === selectedTaskId) || activeTasks[0] || null;
 
   const defaultSeconds = initialFocusSeconds || POMODORO_MODES.focus.minutes * 60;
-  const [mode, setMode] = useState("focus");
-  const [totalSeconds, setTotalSeconds] = useState(defaultSeconds);
-  const [secondsLeft, setSecondsLeft] = useState(defaultSeconds);
-  const [running, setRunning] = useState(false);
-  const [alarmRinging, setAlarmRinging] = useState(false);
-  const [sessionsCompleted, setSessionsCompleted] = useState(0);
-  const [reminder, setReminder] = useState(null); // { kind: "take_break" | "back_to_focus", message: string }
+
+  const [initialBoot] = useState(() => {
+    if (initialFocusSeconds) {
+      return {
+        mode: "focus",
+        totalSeconds: defaultSeconds,
+        secondsLeft: defaultSeconds,
+        endAtMs: null,
+        running: false,
+        sessionsCompleted: 0,
+        autoCompleteOnFinish: true,
+        finishedOfflineTaskId: null,
+        finishedOfflineMode: null,
+      };
+    }
+    const saved = loadSavedState();
+    if (!saved) {
+      return {
+        mode: "focus",
+        totalSeconds: defaultSeconds,
+        secondsLeft: defaultSeconds,
+        endAtMs: null,
+        running: false,
+        sessionsCompleted: 0,
+        autoCompleteOnFinish: true,
+        finishedOfflineTaskId: null,
+        finishedOfflineMode: null,
+      };
+    }
+
+    const mode = POMODORO_MODES[saved.mode] ? saved.mode : "focus";
+    const total = Number(saved.totalSeconds) > 0 ? Number(saved.totalSeconds) : defaultSeconds;
+    const autoComplete = saved.autoCompleteOnFinish !== false;
+    const sessions = Number(saved.sessionsCompleted) || 0;
+
+    if (saved.running && typeof saved.endAtMs === "number") {
+      const rem = Math.max(0, Math.ceil((saved.endAtMs - Date.now()) / 1000));
+      if (rem === 0) {
+        return {
+          mode,
+          totalSeconds: total,
+          secondsLeft: 0,
+          endAtMs: null,
+          running: false,
+          sessionsCompleted: mode === "focus" ? sessions + 1 : sessions,
+          autoCompleteOnFinish: autoComplete,
+          finishedOfflineTaskId: autoComplete ? saved.taskId || null : null,
+          finishedOfflineMode: mode,
+        };
+      }
+      return {
+        mode,
+        totalSeconds: total,
+        secondsLeft: rem,
+        endAtMs: saved.endAtMs,
+        running: true,
+        sessionsCompleted: sessions,
+        autoCompleteOnFinish: autoComplete,
+        finishedOfflineTaskId: null,
+        finishedOfflineMode: null,
+      };
+    }
+
+    return {
+      mode,
+      totalSeconds: total,
+      secondsLeft:
+        typeof saved.secondsLeft === "number" ? Math.max(0, saved.secondsLeft) : total,
+      endAtMs: null,
+      running: false,
+      sessionsCompleted: sessions,
+      autoCompleteOnFinish: autoComplete,
+      finishedOfflineTaskId: null,
+      finishedOfflineMode: null,
+    };
+  });
+
+  const [mode, setMode] = useState(initialBoot.mode);
+  const [totalSeconds, setTotalSeconds] = useState(initialBoot.totalSeconds);
+  const [secondsLeft, setSecondsLeft] = useState(initialBoot.secondsLeft);
+  const [endAtMs, setEndAtMs] = useState(initialBoot.endAtMs);
+  const [running, setRunning] = useState(initialBoot.running);
+  const [alarmRinging, setAlarmRinging] = useState(
+    Boolean(initialBoot.finishedOfflineMode)
+  );
+  const [sessionsCompleted, setSessionsCompleted] = useState(
+    initialBoot.sessionsCompleted
+  );
+  const [autoCompleteOnFinish, setAutoCompleteOnFinish] = useState(
+    initialBoot.autoCompleteOnFinish
+  );
+  const [reminder, setReminder] = useState(() => {
+    if (initialBoot.finishedOfflineMode === "focus") {
+      return {
+        kind: "take_break",
+        message: "25-minute deep focus complete! Time to take a 5-minute break.",
+      };
+    }
+    if (initialBoot.finishedOfflineMode) {
+      return {
+        kind: "back_to_focus",
+        message:
+          "Your 5-minute break is over! Ready for the next 25-minute focus session?",
+      };
+    }
+    return null;
+  });
 
   const audioCtxRef = useRef(null);
   const onNotifyRef = useRef(onNotify);
   onNotifyRef.current = onNotify;
+  const onAutoCompleteRef = useRef(onAutoCompleteTask);
+  onAutoCompleteRef.current = onAutoCompleteTask;
+  const completedOfflineHandledRef = useRef(false);
+
+  // Sync missed completion if timer finished while browser/mobile was closed or locked
+  useEffect(() => {
+    if (
+      !completedOfflineHandledRef.current &&
+      initialBoot.finishedOfflineMode === "focus" &&
+      initialBoot.finishedOfflineTaskId &&
+      onAutoCompleteRef.current
+    ) {
+      completedOfflineHandledRef.current = true;
+      onAutoCompleteRef.current(initialBoot.finishedOfflineTaskId);
+    }
+  }, [initialBoot]);
+
+  // Persist timer state whenever clock parameters change
+  useEffect(() => {
+    if (initialFocusSeconds) return;
+    persistState({
+      mode,
+      taskId: currentTask?.id || null,
+      totalSeconds,
+      secondsLeft,
+      endAtMs,
+      running,
+      sessionsCompleted,
+      autoCompleteOnFinish,
+    });
+  }, [
+    initialFocusSeconds,
+    mode,
+    currentTask?.id,
+    totalSeconds,
+    secondsLeft,
+    endAtMs,
+    running,
+    sessionsCompleted,
+    autoCompleteOnFinish,
+  ]);
 
   const stopAlarm = useCallback(() => {
     setAlarmRinging(false);
@@ -144,41 +335,63 @@ export default function PomodoroTimer({
     return () => clearInterval(repeatTimer);
   }, [alarmRinging]);
 
+  const completeActiveCountdown = useCallback(
+    (finishedMode, taskToCompleteId) => {
+      setRunning(false);
+      setEndAtMs(null);
+      setSecondsLeft(0);
+      setAlarmRinging(true);
+      postSwPomodoroMessage({ type: "CANCEL_POMODORO" });
+
+      if (finishedMode === "focus") {
+        setSessionsCompleted((c) => c + 1);
+        if (autoCompleteOnFinish && taskToCompleteId && onAutoCompleteRef.current) {
+          onAutoCompleteRef.current(taskToCompleteId);
+        }
+        const msg =
+          "25-minute deep focus complete! Time to take a 5-minute break.";
+        setReminder({ kind: "take_break", message: msg });
+        sendBrowserNotification("TaskFlow — Break Reminder", msg);
+        if (onNotifyRef.current) onNotifyRef.current(msg);
+      } else {
+        const msg =
+          "Your 5-minute break is over! Ready for the next 25-minute focus session?";
+        setReminder({ kind: "back_to_focus", message: msg });
+        sendBrowserNotification("TaskFlow — Break Complete", msg);
+        if (onNotifyRef.current) onNotifyRef.current(msg);
+      }
+    },
+    [autoCompleteOnFinish]
+  );
+
   useEffect(() => {
-    if (!running) {
+    if (!running || !endAtMs) {
       document.title = "TaskFlow — Critical Path Task Scheduler";
       return undefined;
     }
 
-    const interval = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          setRunning(false);
-          setAlarmRinging(true);
+    const activeTaskId = currentTask?.id || null;
+    const syncRemaining = () => {
+      const remaining = Math.max(0, Math.ceil((endAtMs - Date.now()) / 1000));
+      if (remaining <= 0) {
+        completeActiveCountdown(mode, activeTaskId);
+      } else {
+        setSecondsLeft(remaining);
+      }
+    };
 
-          if (mode === "focus") {
-            setSessionsCompleted((c) => c + 1);
-            const msg =
-              "25-minute deep focus complete! Time to take a 5-minute break.";
-            setReminder({ kind: "take_break", message: msg });
-            sendBrowserNotification("TaskFlow — Break Reminder", msg);
-            if (onNotifyRef.current) onNotifyRef.current(msg);
-          } else {
-            const msg =
-              "Your 5-minute break is over! Ready for the next 25-minute focus session?";
-            setReminder({ kind: "back_to_focus", message: msg });
-            sendBrowserNotification("TaskFlow — Break Complete", msg);
-            if (onNotifyRef.current) onNotifyRef.current(msg);
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    syncRemaining();
+    const interval = setInterval(syncRemaining, 500);
+    const onVisibilityOrFocus = () => syncRemaining();
+    document.addEventListener("visibilitychange", onVisibilityOrFocus);
+    window.addEventListener("focus", onVisibilityOrFocus);
 
-    return () => clearInterval(interval);
-  }, [running, mode]);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
+      window.removeEventListener("focus", onVisibilityOrFocus);
+    };
+  }, [running, endAtMs, mode, currentTask?.id, completeActiveCountdown]);
 
   useEffect(() => {
     if (running) {
@@ -189,6 +402,19 @@ export default function PomodoroTimer({
     };
   }, [running, secondsLeft, mode]);
 
+  const startCountdown = (targetMode, secs) => {
+    const targetEnd = Date.now() + secs * 1000;
+    getOrResumeAudioContext(audioCtxRef);
+    setEndAtMs(targetEnd);
+    setRunning(true);
+    postSwPomodoroMessage({
+      type: "SCHEDULE_POMODORO",
+      endAtMs: targetEnd,
+      mode: targetMode,
+      taskTitle: currentTask?.title || "",
+    });
+  };
+
   const switchMode = (nextMode, autoStart = false) => {
     const secs = POMODORO_MODES[nextMode].minutes * 60;
     stopAlarm();
@@ -197,9 +423,12 @@ export default function PomodoroTimer({
     setTotalSeconds(secs);
     setSecondsLeft(secs);
     if (autoStart) {
-      getOrResumeAudioContext(audioCtxRef);
+      startCountdown(nextMode, secs);
+    } else {
+      setRunning(false);
+      setEndAtMs(null);
+      postSwPomodoroMessage({ type: "CANCEL_POMODORO" });
     }
-    setRunning(autoStart);
   };
 
   const matchTaskDuration = () => {
@@ -207,6 +436,8 @@ export default function PomodoroTimer({
     const secs = currentTask.estimated_duration * 60;
     stopAlarm();
     setRunning(false);
+    setEndAtMs(null);
+    postSwPomodoroMessage({ type: "CANCEL_POMODORO" });
     setReminder(null);
     setMode("focus");
     setTotalSeconds(secs);
@@ -216,6 +447,8 @@ export default function PomodoroTimer({
   const resetTimer = () => {
     stopAlarm();
     setRunning(false);
+    setEndAtMs(null);
+    postSwPomodoroMessage({ type: "CANCEL_POMODORO" });
     setReminder(null);
     setSecondsLeft(totalSeconds);
   };
@@ -223,16 +456,25 @@ export default function PomodoroTimer({
   const handleToggleStart = () => {
     stopAlarm();
     setReminder(null);
-    // Unlock Web Audio on the user's tap so the 25-min bell plays reliably on mobile
-    getOrResumeAudioContext(audioCtxRef);
-    if (
-      !running &&
-      typeof Notification !== "undefined" &&
-      Notification.permission === "default"
-    ) {
-      Notification.requestPermission().catch(() => {});
+    if (!running) {
+      const secs = secondsLeft > 0 ? secondsLeft : totalSeconds;
+      if (secondsLeft <= 0) setSecondsLeft(totalSeconds);
+      if (
+        typeof Notification !== "undefined" &&
+        Notification.permission === "default"
+      ) {
+        Notification.requestPermission().catch(() => {});
+      }
+      startCountdown(mode, secs);
+    } else {
+      const rem = endAtMs
+        ? Math.max(0, Math.ceil((endAtMs - Date.now()) / 1000))
+        : secondsLeft;
+      setSecondsLeft(rem);
+      setEndAtMs(null);
+      setRunning(false);
+      postSwPomodoroMessage({ type: "CANCEL_POMODORO" });
     }
-    setRunning((r) => !r);
   };
 
   const handleTestBell = () => {
@@ -261,7 +503,7 @@ export default function PomodoroTimer({
           <div>
             <h3 className="text-sm font-bold text-slate-900">Pomodoro Focus Timer</h3>
             <p className="text-[11px] font-medium text-slate-500">
-              {sessionsCompleted} session{sessionsCompleted === 1 ? "" : "s"} done · Musical bell on finish
+              {sessionsCompleted} session{sessionsCompleted === 1 ? "" : "s"} done · Keeps counting while locked
             </p>
           </div>
         </div>
@@ -328,6 +570,18 @@ export default function PomodoroTimer({
           </button>
         )}
       </div>
+
+      {currentTask && mode === "focus" && (
+        <label className="mt-2.5 inline-flex cursor-pointer items-center gap-2 text-[11px] font-medium text-slate-600">
+          <input
+            type="checkbox"
+            checked={autoCompleteOnFinish}
+            onChange={(e) => setAutoCompleteOnFinish(e.target.checked)}
+            className="h-3.5 w-3.5 rounded accent-violet-600"
+          />
+          Auto-complete task &amp; award stars when 25m focus finishes
+        </label>
+      )}
 
       {/* Countdown Readout */}
       <div className="mt-4 flex flex-col items-center">

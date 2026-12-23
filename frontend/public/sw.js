@@ -1,4 +1,4 @@
-const CACHE_NAME = "taskflow-pwa-v1";
+const CACHE_NAME = "taskflow-pwa-v2";
 const APP_SHELL_URLS = [
   "/",
   "/manifest.webmanifest",
@@ -7,6 +7,15 @@ const APP_SHELL_URLS = [
   "/icons/apple-touch-icon.png",
   "/icons/icon.svg",
 ];
+
+let pomodoroTimerId = null;
+
+function clearScheduledPomodoro() {
+  if (pomodoroTimerId !== null) {
+    clearTimeout(pomodoroTimerId);
+    pomodoroTimerId = null;
+  }
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -29,6 +38,60 @@ self.addEventListener("activate", (event) => {
         )
       )
       .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (!data || typeof data !== "object") return;
+
+  if (data.type === "CANCEL_POMODORO") {
+    clearScheduledPomodoro();
+    return;
+  }
+
+  if (data.type === "SCHEDULE_POMODORO" && typeof data.endAtMs === "number") {
+    clearScheduledPomodoro();
+    const delayMs = Math.max(0, data.endAtMs - Date.now());
+    const isFocus = data.mode === "focus";
+    const title = isFocus
+      ? "TaskFlow — 25-Min Focus Complete!"
+      : "TaskFlow — Break Over!";
+    const body = isFocus
+      ? `${data.taskTitle ? `"${data.taskTitle}" — ` : ""}Time for your 5-minute break.`
+      : "Ready for your next 25-minute focus session?";
+
+    pomodoroTimerId = setTimeout(() => {
+      pomodoroTimerId = null;
+      self.registration
+        .showNotification(title, {
+          body,
+          icon: "/icons/icon-192.png",
+          badge: "/icons/icon-192.png",
+          tag: "taskflow-pomodoro",
+          renotify: true,
+          requireInteraction: true,
+          vibrate: [250, 120, 250, 120, 350],
+        })
+        .catch(() => {});
+    }, delayMs);
+  }
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+      for (const client of clients) {
+        if ("focus" in client) {
+          return client.focus();
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow("/");
+      }
+      return undefined;
+    })
   );
 });
 
